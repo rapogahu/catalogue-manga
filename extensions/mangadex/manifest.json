@@ -1,0 +1,25 @@
+
+{
+    "id": "org.cataloguemanga.mangadex",
+    "name": "MangaDex",
+    "version": "1.0.0",
+    "description": "MangaDex extension for CatalogueManga",
+    "authors": ["CatalogueManga"],
+    "api_version": 1,
+    "min_app_version": "0.1.0",
+    "entrypoint": "main:MangaDexExtension",
+    "sources": [
+        {
+            "id": "mangadex_en",
+            "name": "MangaDex (English)",
+            "lang": "en",
+            "base_url": "https://mangadex.org"
+        },
+        {
+            "id": "mangadex_ru",
+            "name": "MangaDex (Русский)",
+            "lang": "ru",
+            "base_url": "https://mangadex.org"
+        }
+    ]
+}
