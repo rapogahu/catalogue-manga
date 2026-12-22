@@ -1,25 +1,27 @@
 
 {
-    "id": "org.cataloguemanga.mangadex",
-    "name": "MangaDex",
-    "version": "1.0.0",
-    "description": "MangaDex extension for CatalogueManga",
-    "authors": ["CatalogueManga"],
-    "api_version": 1,
-    "min_app_version": "0.1.0",
-    "entrypoint": "main:MangaDexExtension",
-    "sources": [
-        {
-            "id": "mangadex_en",
-            "name": "MangaDex (English)",
-            "lang": "en",
-            "base_url": "https://mangadex.org"
-        },
-        {
-            "id": "mangadex_ru",
-            "name": "MangaDex (Русский)",
-            "lang": "ru",
-            "base_url": "https://mangadex.org"
-        }
-    ]
+  "id": "org.cataloguemanga.mangadex",
+  "name": "MangaDex",
+  "version": "1.0.0",
+  "description": "MangaDex extension for CatalogueManga",
+  "authors": ["CatalogueManga"],
+  "api_version": 1,
+  "min_app_version": "0.1.0",
+  "entrypoint": "main:MangaDexExtension",
+  "sources": [
+    {"id": "mangadex_ru", "name": "MangaDex (Русский)", "lang": "ru", "base_url": "https://mangadex.org"},
+    {"id": "mangadex_en", "name": "MangaDex (English)", "lang": "en", "base_url": "https://mangadex.org"},
+    {"id": "mangadex_ja", "name": "MangaDex (日本語)", "lang": "ja", "base_url": "https://mangadex.org"},
+    {"id": "mangadex_ko", "name": "MangaDex (한국어)", "lang": "ko", "base_url": "https://mangadex.org"},
+    {"id": "mangadex_zh", "name": "MangaDex (中文)", "lang": "zh", "base_url": "https://mangadex.org"},
+    {"id": "mangadex_zh_hk", "name": "MangaDex (繁體中文 HK)", "lang": "zh-hk", "base_url": "https://mangadex.org"},
+    {"id": "mangadex_zh_tw", "name": "MangaDex (繁體中文 TW)", "lang": "zh-tw", "base_url": "https://mangadex.org"},
+    {"id": "mangadex_es", "name": "MangaDex (Español)", "lang": "es", "base_url": "https://mangadex.org"},
+    {"id": "mangadex_fr", "name": "MangaDex (Français)", "lang": "fr", "base_url": "https://mangadex.org"},
+    {"id": "mangadex_de", "name": "MangaDex (Deutsch)", "lang": "de", "base_url": "https://mangadex.org"},
+    {"id": "mangadex_pt_br", "name": "MangaDex (Português BR)", "lang": "pt-br", "base_url": "https://mangadex.org"},
+    {"id": "mangadex_it", "name": "MangaDex (Italiano)", "lang": "it", "base_url": "https://mangadex.org"},
+    {"id": "mangadex_uk", "name": "MangaDex (Українська)", "lang": "uk", "base_url": "https://mangadex.org"},
+    {"id": "mangadex_pl", "name": "MangaDex (Polski)", "lang": "pl", "base_url": "https://mangadex.org"}
+  ]
 }

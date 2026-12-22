@@ -744,3 +744,775 @@ body {
   object-fit: contain;
   display: block;
 }
+
+/* Manga details */
+
+.manga-details {
+  width: 100%;
+  padding-bottom: 40px;
+  color: #29252d;
+}
+
+.back-button {
+  display: block;
+  margin: 0 0 30px;
+  padding: 4px 12px;
+  border: none;
+  background: transparent;
+  color: #514b55;
+  font-size: 28px;
+  cursor: pointer;
+}
+
+.manga-details-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 335px) minmax(0, 1fr);
+  align-items: start;
+  gap: 40px;
+}
+
+.manga-details-sidebar {
+  min-width: 0;
+}
+
+.manga-details-cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #f0edf1;
+}
+
+.manga-details-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.details-favorite-button {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 48px;
+  height: 48px;
+  border: none;
+  border-radius: 50%;
+  background: white;
+  color: #f02d42;
+  font-size: 26px;
+  cursor: pointer;
+}
+
+.details-download-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 17px 12px;
+  border: none;
+  border-radius: 30px;
+  background: #7050a8;
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.details-download-button:hover {
+  background: #60428f;
+}
+
+.details-download-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.manga-metadata {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px 14px;
+}
+
+.metadata-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.metadata-item strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.metadata-item span {
+  color: #77717e;
+  font-size: 15px;
+}
+
+.manga-details-content {
+  min-width: 0;
+}
+
+.manga-details-title {
+  display: flex;
+  align-items: center;
+  min-height: 60px;
+  margin-bottom: 14px;
+}
+
+.manga-details-title h1 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+}
+
+.manga-description-card,
+.chapters-section {
+  padding: 20px;
+  border-radius: 22px;
+  background: #fdf8fd;
+}
+
+.manga-description-card {
+  margin-bottom: 14px;
+}
+
+.manga-description {
+  margin: 0 0 24px;
+  white-space: pre-wrap;
+  line-height: 1.6;
+  font-size: 16px;
+}
+
+.manga-tags,
+.manga-source-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.manga-tags {
+  margin-bottom: 10px;
+}
+
+.manga-tag {
+  padding: 7px 14px;
+  border: 1px solid #d8d1dc;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.manga-source-tags span {
+  padding: 8px 16px;
+  border-radius: 9px;
+  background: #7050a8;
+  color: white;
+  font-size: 14px;
+}
+
+.chapters-section {
+  margin-top: 0;
+}
+
+.chapters-section h2 {
+  margin: 0 0 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #ded8e0;
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.chapters-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.chapter-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 68px;
+  padding: 12px 16px;
+  border-radius: 0;
+  background: transparent;
+}
+
+.chapter-name {
+  min-width: 0;
+  overflow: hidden;
+  color: #39343e;
+  font-size: 16px;
+  text-overflow: ellipsis;
+}
+
+.chapter-item time {
+  flex-shrink: 0;
+  color: #39343e;
+  font-size: 15px;
+}
+
+@media (max-width: 850px) {
+  .manga-details-layout {
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+
+@media (max-width: 650px) {
+  .manga-details-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .manga-details-sidebar {
+    width: min(100%, 300px);
+    margin: 0 auto;
+  }
+
+  .manga-details-title h1 {
+    font-size: 24px;
+  }
+
+  .chapter-item {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+  }
+}
+
+.cover-open-button {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cover-open-button img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cover-actions {
+  position: absolute;
+  z-index: 2;
+}
+
+.cover-open-button img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ========================================
+   Sources panel
+   ======================================== */
+
+.layout {
+  --sidebar-width: 360px;
+}
+
+@media (max-width: 1100px) {
+  .layout {
+    --sidebar-width: 280px;
+  }
+}
+
+/* Browse item */
+
+.browse-nav-item {
+  padding: 0;
+  overflow: hidden;
+}
+
+.browse-nav-main {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 56px;
+  padding: 10px 0 10px 16px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  gap: 12px;
+}
+
+.nav-arrow-button {
+  align-self: stretch;
+  flex: 0 0 44px;
+  border: none;
+  background: transparent;
+  color: #49454f;
+  font-size: 24px;
+  cursor: pointer;
+  transition: transform 180ms ease;
+}
+
+.nav-arrow-button.expanded {
+  transform: rotate(180deg);
+}
+
+/* Background blur */
+
+.sources-backdrop {
+  position: fixed;
+  z-index: 6;
+  top: 40px;
+  right: 0;
+  bottom: 0;
+  left: var(--sidebar-width);
+
+  background: rgba(29, 27, 32, 0.25);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+
+  animation: sources-backdrop-in 180ms ease;
+}
+
+/* Sliding panel */
+
+.sources-panel {
+  position: fixed;
+  z-index: 7;
+  top: 40px;
+  bottom: 0;
+  left: var(--sidebar-width);
+
+  display: flex;
+  flex-direction: column;
+
+  width: min(450px, calc(100vw - var(--sidebar-width)));
+  padding: 20px;
+
+  overflow-y: auto;
+
+  background: #e8def8;
+  border-radius: 0 20px 20px 0;
+
+  animation: sources-panel-in 220ms ease;
+}
+
+.sources-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 58px;
+  margin-bottom: 28px;
+}
+
+.sources-panel-header h2 {
+  margin: 0;
+  color: #29252d;
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.sources-close-button {
+  display: none;
+  border: none;
+  background: transparent;
+  color: #49454f;
+  font-size: 26px;
+  cursor: pointer;
+}
+
+/* Extensions */
+
+.sources-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.source-extension {
+  overflow: hidden;
+  border-radius: 22px;
+  transition: background 180ms ease;
+}
+
+.source-extension.expanded {
+  background: #d4c0fa;
+}
+
+.source-extension-header {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px;
+  gap: 16px;
+
+  border: none;
+  background: transparent;
+  color: #29252d;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.source-extension-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+
+  border-radius: 50%;
+  background: #514080;
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.source-extension-name {
+  flex: 1;
+  font-size: 16px;
+}
+
+.source-extension-arrow {
+  margin-right: 4px;
+  font-size: 20px;
+}
+
+/* Languages */
+
+.source-languages {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 12px 60px;
+  gap: 4px;
+}
+
+.source-language {
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 0;
+
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: #625b71;
+
+  font-family: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: color 150ms ease, background 150ms ease;
+}
+
+.source-language:hover {
+  color: #29252d;
+}
+
+.source-language.selected {
+  color: #514080;
+  font-weight: 700;
+}
+
+/* Animations */
+
+@keyframes sources-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes sources-backdrop-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* Download modal */
+
+.download-modal-backdrop {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 24px;
+
+  background: rgba(20, 18, 24, 0.55);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.download-modal {
+  display: flex;
+  flex-direction: column;
+
+  width: min(560px, 100%);
+  max-height: min(760px, 90vh);
+
+  padding: 26px;
+  overflow: hidden;
+
+  border-radius: 24px;
+  background: #e8def8;
+  color: #29252d;
+
+  box-shadow: 0 16px 60px rgba(0, 0, 0, 0.25);
+}
+
+.download-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.download-modal-header h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.download-modal-close {
+  border: none;
+  background: transparent;
+  color: #49454f;
+  font-size: 28px;
+  cursor: pointer;
+}
+
+.download-modal-manga {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 20px;
+}
+
+.download-modal-manga strong {
+  font-size: 16px;
+}
+
+.download-modal-manga span {
+  color: #625b71;
+  font-size: 13px;
+}
+
+.download-chapters-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.download-chapters-header button,
+.download-folder-path button {
+  border: none;
+  background: transparent;
+  color: #514080;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.download-chapters-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  max-height: 260px;
+  min-height: 100px;
+  padding: 8px 12px;
+
+  overflow-y: auto;
+  border-radius: 14px;
+  background: #f5efff;
+}
+
+.download-chapter-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  min-height: 38px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.download-chapter-item input {
+  width: 16px;
+  height: 16px;
+  accent-color: #514080;
+  cursor: pointer;
+}
+
+.download-format-section,
+.download-folder-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.download-format-options {
+  display: flex;
+  gap: 10px;
+}
+
+.download-format-options button {
+  flex: 1;
+  min-height: 42px;
+
+  border: 1px solid #c8b9dc;
+  border-radius: 12px;
+  background: #f5efff;
+  color: #514080;
+
+  font: inherit;
+  cursor: pointer;
+}
+
+.download-format-options button.selected {
+  border-color: #514080;
+  background: #514080;
+  color: white;
+}
+
+.download-folder-path {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+
+  padding: 12px;
+  border-radius: 12px;
+  background: #f5efff;
+}
+
+.download-folder-path span {
+  overflow: hidden;
+  color: #49454f;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.download-folder-path button {
+  flex-shrink: 0;
+}
+
+.download-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.download-modal-footer button {
+  min-height: 44px;
+  padding: 0 20px;
+
+  border: none;
+  border-radius: 14px;
+
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.download-cancel-button {
+  background: #d8cce8;
+  color: #49454f;
+}
+
+.download-submit-button {
+  background: #514080;
+  color: white;
+}
+
+.download-modal-footer button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.download-modal-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+  color: #625b71;
+}
+
+.download-progress {
+  margin-top: 20px;
+  padding: 18px;
+  background: #eee9f5;
+  border-radius: 14px;
+  color: #49454f;
+}
+
+.download-progress-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+
+.download-progress-track {
+  width: 100%;
+  height: 10px;
+  overflow: hidden;
+  background: #d5cce2;
+  border-radius: 10px;
+}
+
+.download-progress-fill {
+  height: 100%;
+  background: #514080;
+  border-radius: 10px;
+  transition: width 0.35s ease;
+}
+
+.download-progress-details {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  font-size: 12px;
+}
+
+.download-progress-pages {
+  margin-top: 7px;
+  color: #625b71;
+  font-size: 12px;
+}

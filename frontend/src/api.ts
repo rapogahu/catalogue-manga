@@ -1,11 +1,11 @@
-
 const API_URL = "http://127.0.0.1:8000";
 
 // Пока используем ID русского источника MangaDex
-// из текущей SQLite-базы.
+// из текущей SQLite базы
 export const SOURCE_ID = 5;
 
-// Произведение, полученное из каталога источника.
+
+// Произведение, полученное из каталога источника
 export type Manga = {
   id: string;
   title: string;
@@ -14,7 +14,36 @@ export type Manga = {
   status: string | null;
   authors: string[];
   genres: string[];
+  year: number | null;
+  country: string | null;
 };
+
+export type MangaGenre = {
+  id: string;
+  name: string;
+};
+
+
+export type MangaSource = {
+  id: number;
+  source_key: string;
+  name: string;
+  language_code: string;
+  is_enabled: number;
+};
+
+export type MangaExtension = {
+  id: number;
+  name: string;
+  package_id: string;
+  is_enabled: number;
+  sources: MangaSource[];
+};
+
+export function getExtensions(): Promise<MangaExtension[]> {
+  return request<MangaExtension[]>("/extensions/");
+}
+
 
 // Произведение, уже добавленное в локальную библиотеку.
 export type LibraryManga = {
@@ -61,14 +90,21 @@ async function request<T>(
 
 // ---------- CATALOGUE ----------
 
+
 export function getMangaList(
   tab: "New" | "Hot",
   search: string,
-  page = 1
+  page = 1,
+  genres: string[] = [],
+  sourceId: number = SOURCE_ID
 ): Promise<Manga[]> {
   const params = new URLSearchParams({
-    source_id: String(SOURCE_ID),
+    source_id: String(sourceId),
     page: String(page),
+  });
+
+  genres.forEach((genreId) => {
+    params.append("genres", genreId);
   });
 
   if (search.trim()) {
@@ -83,6 +119,33 @@ export function getMangaList(
 
   return request<Manga[]>(
     `/catalogue/${endpoint}?${params.toString()}`
+  );
+}
+
+
+
+export function getMangaGenres(
+  sourceId: number = SOURCE_ID
+): Promise<MangaGenre[]> {
+  const params = new URLSearchParams({
+    source_id: String(sourceId),
+  });
+
+  return request<MangaGenre[]>(`/catalogue/genres?${params}`);
+}
+
+
+// Получить подробную информацию о манге
+export function getMangaDetails(
+  mangaId: string,
+  sourceId: number = SOURCE_ID
+): Promise<Manga> {
+  const params = new URLSearchParams({
+    source_id: String(sourceId),
+  });
+
+  return request<Manga>(
+    `/catalogue/manga/${encodeURIComponent(mangaId)}?${params}`
   );
 }
 
@@ -110,8 +173,8 @@ export function getLibrary(
 export function addMangaToLibrary(
   sourceId: number,
   manga: Manga
-): Promise<{ id: number }> {
-  return request<{ id: number }>("/library", {
+): Promise<{ success: boolean; manga_id: number }> {
+  return request<{ success: boolean; manga_id: number }>("/library", {
     method: "POST",
     body: JSON.stringify({
       source_id: sourceId,
@@ -170,13 +233,32 @@ export interface DownloadJob {
     | "completed_with_errors"
     | "failed";
   manga_id: number;
+
+  stage:
+    | "preparing"
+    | "loading_pages"
+    | "downloading"
+    | "creating_file"
+    | "completed"
+    | "failed";
+
   current_chapter: string | null;
   current_page: number;
+
   downloaded_pages: number;
   total_pages: number;
+
+  current_chapter_downloaded_pages: number;
+  current_chapter_total_pages: number;
+
   processed_chapters: number;
   total_chapters: number;
-  results: DownloadResult[];
+
+  file_path: string | null;
+  failed_chapters: Array<{
+    chapter: string;
+    error: string;
+  }>;
   error: string | null;
 }
 
@@ -199,21 +281,25 @@ export function getMangaChapters(
   );
 }
 
-export function startDownload(
-  mangaId: number,
-  chapterIds: string[],
-  outputDir: string
-): Promise<StartDownloadResponse> {
-  return request<StartDownloadResponse>("/downloads", {
-    method: "POST",
-    body: JSON.stringify({
-      manga_id: mangaId,
-      chapter_ids: chapterIds,
-      output_dir: outputDir,
-    }),
-  });
-}
 
+export type DownloadFormat = "pdf" | "epub";
+
+export function startDownload(
+    mangaId: number,
+    chapterIds: string[],
+    outputDir: string,
+    format: DownloadFormat,
+  ): Promise<StartDownloadResponse> {
+    return request<StartDownloadResponse>("/downloads", {
+      method: "POST",
+      body: JSON.stringify({
+        manga_id: mangaId,
+        chapter_ids: chapterIds,
+        output_dir: outputDir,
+        format,
+      }),
+    });
+}
 export function getDownloadStatus(
   jobId: string
 ): Promise<DownloadJob> {

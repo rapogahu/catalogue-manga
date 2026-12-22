@@ -1,17 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { documentDir, join } from "@tauri-apps/api/path";
 import {
   getMangaList,
   getLibrary,
+  getMangaGenres,
   addMangaToLibrary,
   removeMangaFromLibrary,
   setMangaFavorite,
   SOURCE_ID,
+  getMangaDetails,
+  getMangaChapters,
+  getExtensions,
+  startDownload,
+  type DownloadFormat,
+  type Chapter,
   type Manga,
   type LibraryManga,
+  type MangaGenre,
+  type MangaExtension
 } from "./api";
 import "./App.css";
-
 import TemporaryLogo from "./assets/temporary logo.svg";
 import CloseIcon from "./assets/close.svg";
 import KittyLogo from "./assets/kitty.svg";
@@ -21,7 +30,7 @@ import WindowLogo from "./assets/window.svg";
 
 import {
   selectDownloadFolder,
-  startMangaDownload,
+  // startMangaDownload,
   getDownloadStatus,
 } from "./utils/download";
 
@@ -52,6 +61,10 @@ function App() {
   const [removingIds, setRemovingIds] = useState<number[]>([]);
 
   const [showFilters, setShowFilters] = useState(false);
+  const [availableGenres, setAvailableGenres] = useState<MangaGenre[]>([]);
+  const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
+  const [genresLoading, setGenresLoading] = useState(false);
+  const [genreSearch, setGenreSearch] = useState("");
 
   const catalogueCache = useRef(new Map<string, Manga[]>());
   const libraryLoaded = useRef(false);
@@ -71,10 +84,191 @@ function App() {
     Record<string, string>
   >({});
 
+  const [selectedManga, setSelectedManga] = useState<Manga | null>(null);
+  const [selectedSourceId, setSelectedSourceId] = useState(SOURCE_ID);
+  const [extensions, setExtensions] = useState<MangaExtension[]>([]);
+  const [activeSourceId, setActiveSourceId] = useState(SOURCE_ID);
+  const [isSourcesPanelOpen, setIsSourcesPanelOpen] = useState(false);
+  const [expandedExtensionId, setExpandedExtensionId] = useState<number | null>(null);
 
-  const [downloadErrors, setDownloadErrors] = useState<
-    Record<string, string>
-  >({});
+  const availableSources = extensions
+    .filter((extension) => extension.is_enabled)
+    .flatMap((extension) =>
+      extension.sources.filter((source) => source.is_enabled)
+    );
+
+  const activeSource = availableSources.find(
+    (source) => source.id === activeSourceId
+  );
+
+  const activeExtension = extensions.find((extension) =>
+    extension.sources.some((source) => source.id === activeSourceId)
+  );
+
+  const selectedSource = extensions
+  .flatMap((extension) =>
+    extension.sources.map((source) => ({
+      ...source,
+      extensionName: extension.name,
+    }))
+  )
+  .find((source) => source.id === selectedSourceId);
+
+  const activeSourceLabel = activeSource && activeExtension
+    ? `${activeExtension.name} · ${activeSource.language_code.toUpperCase()}`
+    : "MangaDex · RU";
+
+  const [downloadModalOpen, setDownloadModalOpen] = useState(false);
+  const [downloadModalManga, setDownloadModalManga] =
+    useState<Manga | null>(null);
+
+  const [downloadModalLibraryId, setDownloadModalLibraryId] =
+    useState<number | null>(null);
+
+  const [downloadModalKey, setDownloadModalKey] = useState("");
+
+  const [downloadModalChapters, setDownloadModalChapters] =
+    useState<Chapter[]>([]);
+
+  const [selectedDownloadChapterIds, setSelectedDownloadChapterIds] =
+    useState<string[]>([]);
+
+  const [downloadFormat, setDownloadFormat] =
+    useState<DownloadFormat>("pdf");
+
+  const [downloadOutputDir, setDownloadOutputDir] = useState("");
+
+  const [downloadModalLoading, setDownloadModalLoading] = useState(false);
+  const [downloadSubmitting, setDownloadSubmitting] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<
+    Awaited<ReturnType<typeof getDownloadStatus>> | null
+  >(null);
+  const [downloadModalError, setDownloadModalError] =
+    useState<string | null>(null);
+
+  useEffect(() => {
+    const selectedExtension = extensions.find((extension) =>
+      extension.sources.some((source) => source.id === activeSourceId)
+    );
+
+    if (selectedExtension) {
+      setExpandedExtensionId(selectedExtension.id);
+    }
+  }, [extensions, activeSourceId]);
+
+  const [mangaDetails, setMangaDetails] = useState<Manga | null>(null);
+  const [chapters, setChapters] = useState<Chapter[]>([]);
+
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState<string | null>(null);
+
+  function openManga(manga: Manga | LibraryManga) {
+    const isLibraryManga = "external_id" in manga;
+
+    const externalId = isLibraryManga
+      ? manga.external_id
+      : manga.id;
+
+    const sourceId = isLibraryManga
+      ? manga.source_id
+      : activeSourceId;
+
+    const normalizedManga: Manga = {
+      id: externalId,
+      title: manga.title,
+      description: manga.description,
+      cover_url: manga.cover_url,
+      status: isLibraryManga ? null : manga.status,
+      authors: manga.authors,
+      genres: manga.genres,
+      year: isLibraryManga ? null : manga.year,
+      country: isLibraryManga ? null : manga.country,
+    };
+
+    setSelectedManga(normalizedManga);
+    setSelectedSourceId(sourceId);
+    setMangaDetails(null);
+    setChapters([]);
+    setDetailsError(null);
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadGenres() {
+      setGenresLoading(true);
+
+      try {
+        const genres = await getMangaGenres(activeSourceId);
+
+        if (!cancelled) {
+          setAvailableGenres(genres);
+        }
+      } catch (err) {
+        console.error("Не удалось загрузить жанры:", err);
+      } finally {
+        if (!cancelled) {
+          setGenresLoading(false);
+        }
+      }
+    }
+
+    void loadGenres();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSourceId]);
+
+  useEffect(() => {
+    async function loadExtensions() {
+      try {
+        const result = await getExtensions();
+        setExtensions(result);
+      } catch (err) {
+        console.error("Не удалось загрузить источники:", err);
+      }
+    }
+
+    void loadExtensions();
+  }, []);
+
+  useEffect(() => {
+    if (!selectedManga) return;
+
+    let cancelled = false;
+
+    async function loadDetails() {
+      setDetailsLoading(true);
+      setDetailsError(null);
+
+      try {
+        const [details, mangaChapters] = await Promise.all([
+          getMangaDetails(selectedManga!.id, selectedSourceId),
+          getMangaChapters(selectedSourceId, selectedManga!.id),
+        ]);
+
+        if (cancelled) return;
+
+        setMangaDetails(details);
+        setChapters(mangaChapters);
+      } catch (err) {
+        if (!cancelled) {
+          setDetailsError(
+            err instanceof Error ? err.message : "Не удалось загрузить мангу"
+          );
+        }
+      } finally {
+        if (!cancelled) setDetailsLoading(false);
+      }
+    }
+
+    void loadDetails();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedManga, selectedSourceId]);
 
 
   // -------------------------
@@ -113,7 +307,12 @@ function App() {
   useEffect(() => {
     if (activePage !== "Browse") return;
 
-    const cacheKey = JSON.stringify([activeTab, search.trim()]);
+    const cacheKey = JSON.stringify([
+      activeSourceId,
+      activeTab,
+      search.trim(),
+      [...selectedGenres].sort(),
+    ]);
     const cached = catalogueCache.current.get(cacheKey);
 
     // Если уже загружали эти данные, то берем из памяти, иначе жесть грузит долго
@@ -133,7 +332,13 @@ function App() {
       setError(null);
 
       try {
-        const result = await getMangaList(activeTab, search, 1);
+        const result = await getMangaList(
+          activeTab,
+          search,
+          1,
+          selectedGenres,
+          activeSourceId
+        );
 
         if (!controller.signal.aborted) {
           catalogueCache.current.set(cacheKey, result);
@@ -162,7 +367,7 @@ function App() {
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [activeTab, search, activePage]);
+  }, [activeTab, search, activePage, selectedGenres, activeSourceId]);
 
   // -------------------------
   // Подгрузка следующих страниц
@@ -183,13 +388,19 @@ function App() {
         setLoadingMore(true);
 
         const nextPage = page + 1;
-        const cacheKey = JSON.stringify([activeTab, search.trim()]);
+        const cacheKey = JSON.stringify([
+          activeTab,
+          search.trim(),
+          [...selectedGenres].sort(),
+        ]);
 
         try {
           const result = await getMangaList(
             activeTab,
             search,
-            nextPage
+            nextPage,
+            selectedGenres,
+            activeSourceId
           );
 
           setMangaList((current) => {
@@ -235,7 +446,25 @@ function App() {
     loading,
     loadingMore,
     hasMore,
+    selectedGenres,
+    activeSourceId
   ]);
+
+  useEffect(() => {
+  console.log("[DOWNLOAD STATE]", {
+    loading: downloadModalLoading,
+    chaptersCount: downloadModalChapters.length,
+    selectedCount: selectedDownloadChapterIds.length,
+    error: downloadModalError,
+    modalOpen: downloadModalOpen,
+  });
+}, [
+  downloadModalLoading,
+  downloadModalChapters,
+  selectedDownloadChapterIds,
+  downloadModalError,
+  downloadModalOpen,
+]);
 
 
   // -------------------------
@@ -312,8 +541,7 @@ async function handleAddToFavorites(manga: Manga) {
         current.filter((item) => item.id !== existing.id)
       );
     } else {
-      // Добавляем произведение.
-      await addMangaToLibrary(SOURCE_ID, manga);
+      await addMangaToLibrary(activeSourceId, manga);
 
       // Получаем актуальную библиотеку и ищем внутренний ID.
       const updatedLibrary = await getLibrary();
@@ -385,115 +613,210 @@ async function handleAddToFavorites(manga: Manga) {
   // Скачивание
   // -------------------------
 
-  async function handleDownload(
-    mangaId: number,
-    downloadKey: string,
-  ) {
-    if (downloadStates[downloadKey] === "running") return;
 
-    try {
-      const outputDir = await selectDownloadFolder();
+async function openDownloadModal(
+  manga: Manga,
+  sourceId: number,
+) {
+  const downloadKey = `catalogue-${sourceId}-${manga.id}`;
 
-      // Пользователь закрыл окно выбора папки.
-      if (!outputDir) return;
+  if (downloadStates[downloadKey] === "running") return;
 
-      setDownloadStates((current) => ({
-        ...current,
-        [downloadKey]: "running",
-      }));
+  setDownloadModalLoading(true);
+  setDownloadModalError(null);
+  setDownloadModalManga(manga);
+  setDownloadModalKey(downloadKey);
+  setDownloadModalOpen(true);
+  setDownloadModalChapters([]);
+  setSelectedDownloadChapterIds([]);
+  setDownloadModalLibraryId(null);
+  setDownloadFormat("pdf");
 
-      const result = await startMangaDownload(mangaId, outputDir);
+  try {
+    setDownloadOutputDir("");
+    let currentLibrary = await getLibrary();
 
-      // Следим за состоянием фоновой загрузки.
-      let status = "running";
+    let libraryManga = currentLibrary.find(
+      (item) =>
+        item.external_id === manga.id &&
+        item.source_id === sourceId
+    );
 
-      while (status === "running") {
-        await new Promise((resolve) => window.setTimeout(resolve, 1000));
+    if (!libraryManga) {
+      const result = await addMangaToLibrary(sourceId, manga);
 
-        const job = await getDownloadStatus(result.job_id);
-        status = job.status;
-      }
+      currentLibrary = await getLibrary();
 
-      if (status === "failed") {
-        throw new Error("Не удалось скачать мангу");
-      }
-
-      // Обновляем библиотеку после завершения загрузки.
-      const updatedLibrary = await getLibrary();
-      setLibraryItems(updatedLibrary);
-
-      setDownloadStates((current) => ({
-        ...current,
-        [downloadKey]: status,
-      }));
-
-    } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Не удалось скачать мангу";
-
-      setDownloadStates((current) => ({
-        ...current,
-        [downloadKey]: "error",
-      }));
-
-      setDownloadErrors((current) => ({
-        ...current,
-        [downloadKey]: message,
-      }));
-    }
-  }
-
-
-
-  async function handleCatalogueDownload(manga: Manga) {
-    const downloadKey = `catalogue-${manga.id}`;
-
-    try {
-      // Ищем произведение в библиотеке
-      let currentLibrary = await getLibrary();
-
-      let libraryManga = currentLibrary.find(
-        (item) => item.external_id === manga.id
+      libraryManga = currentLibrary.find(
+        (item) => item.id === result.manga_id
       );
 
-      // Если его ещё нет — добавляем.
       if (!libraryManga) {
-        await addMangaToLibrary(SOURCE_ID, manga);
-
-        currentLibrary = await getLibrary();
-
-        libraryManga = currentLibrary.find(
-          (item) => item.external_id === manga.id
-        );
-
-        if (!libraryManga) {
-          throw new Error("Не удалось добавить мангу в библиотеку");
-        }
-
-        setLibraryItems(currentLibrary);
+        throw new Error("Не удалось добавить мангу в библиотеку");
       }
 
-      await handleDownload(libraryManga.id, downloadKey);
+      setLibraryItems(currentLibrary);
+    }
+
+    setDownloadModalLibraryId(libraryManga.id);
+
+    const mangaChapters = await getMangaChapters(
+      sourceId,
+      manga.id,
+    );
+
+    if (mangaChapters.length === 0) {
+      throw new Error("У этой манги пока нет доступных глав");
+    }
+
+    setDownloadModalChapters(mangaChapters);
+    setSelectedDownloadChapterIds(
+      mangaChapters.map((chapter) => chapter.id)
+    );
+
+  } catch (err) {
+    console.error("[DOWNLOAD] Ошибка:", err);
+
+    let errorMessage: string;
+
+    if (err instanceof Error) {
+      errorMessage = err.message;
+    } else if (typeof err === "string") {
+      errorMessage = err;
+    } else {
+      try {
+        errorMessage = JSON.stringify(err);
+      } catch {
+        errorMessage = String(err);
+      }
+    }
+
+    setDownloadModalError(errorMessage);
+  } finally {
+    setDownloadModalLoading(false);
+  }
+}
+
+
+async function handleLibraryDownload(manga: LibraryManga) {
+  try {
+    const details = await getMangaDetails(
+      manga.external_id,
+      manga.source_id,
+    );
+
+    await openDownloadModal(details, manga.source_id);
 
     } catch (err) {
-        setDownloadErrors((current) => ({
-          ...current,
-          [downloadKey]:
-            err instanceof Error
-              ? err.message
-              : "Не удалось подготовить мангу к скачиванию",
-        }));
+    const message =
+      err instanceof Error ? err.message : String(err);
 
-        setDownloadStates((current) => ({
-          ...current,
-          [downloadKey]: "error",
-        }));
-      }
+    console.error("Ошибка подготовки скачивания:", err);
+    setDownloadModalError(message);
+    setDownloadModalOpen(true);
+  }
+}
+
+
+function closeDownloadModal() {
+  if (downloadSubmitting) return;
+
+  setDownloadModalOpen(false);
+  setDownloadModalManga(null);
+  setDownloadModalChapters([]);
+  setSelectedDownloadChapterIds([]);
+  setDownloadModalError(null);
+}
+
+
+function toggleDownloadChapter(chapterId: string) {
+  setSelectedDownloadChapterIds((current) =>
+    current.includes(chapterId)
+      ? current.filter((id) => id !== chapterId)
+      : [...current, chapterId]
+  );
+}
+
+
+async function changeDownloadFolder() {
+  const selected = await selectDownloadFolder();
+
+  if (selected) {
+    setDownloadOutputDir(selected);
+  }
+}
+
+
+async function submitDownload() {
+  if (
+    !downloadModalLibraryId ||
+    !downloadOutputDir ||
+    selectedDownloadChapterIds.length === 0
+  ) {
+    return;
   }
 
+  const downloadKey = downloadModalKey;
 
+  try {
+    setDownloadSubmitting(true);
+    setDownloadProgress(null);
+    setDownloadModalError(null);
+
+    setDownloadStates((current) => ({
+      ...current,
+      [downloadKey]: "running",
+    }));
+
+    const result = await startDownload(
+      downloadModalLibraryId,
+      selectedDownloadChapterIds,
+      downloadOutputDir,
+      downloadFormat,
+    );
+
+    let status = "running";
+
+    while (status === "running") {
+      await new Promise((resolve) => window.setTimeout(resolve, 1000));
+
+      const job = await getDownloadStatus(result.job_id);
+
+      setDownloadProgress(job);
+      status = job.status;
+    }
+
+    if (status === "failed") {
+      throw new Error("Не удалось скачать мангу");
+    }
+
+    const updatedLibrary = await getLibrary();
+    setLibraryItems(updatedLibrary);
+
+    setDownloadStates((current) => ({
+      ...current,
+      [downloadKey]: status,
+    }));
+
+    setDownloadModalOpen(false);
+
+  } catch (err) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : "Не удалось скачать мангу";
+
+    setDownloadStates((current) => ({
+      ...current,
+      [downloadKey]: "error",
+    }));
+
+    setDownloadModalError(message);
+
+  } finally {
+    setDownloadSubmitting(false);
+  }
+}
 
   // -------------------------
   // Проверка наличия в библиотеке
@@ -513,6 +836,31 @@ async function handleAddToFavorites(manga: Manga) {
     )
     .filter((manga) =>
       manga.title.toLowerCase().includes(search.trim().toLowerCase())
+    );
+
+
+    const toggleGenre = (genreId: string) => {
+      setSelectedGenres((current) =>
+        current.includes(genreId)
+          ? current.filter((id) => id !== genreId)
+          : [...current, genreId]
+      );
+
+      catalogueCache.current.clear();
+      setPage(1);
+      setHasMore(true);
+    };
+
+    const resetGenres = () => {
+      setSelectedGenres([]);
+      setGenreSearch("");
+      catalogueCache.current.clear();
+      setPage(1);
+      setHasMore(true);
+    };
+
+    const filteredGenres = availableGenres.filter((genre) =>
+      genre.name.toLowerCase().includes(genreSearch.toLowerCase())
     );
 
   // -------------------------
@@ -580,21 +928,35 @@ async function handleAddToFavorites(manga: Manga) {
           className="sidebar-logo"
         />
         <nav className="sidebar-nav">
-          <button
-            className={`nav-item ${activePage === "Browse" ? "active" : ""}`}
-            onClick={() => setActivePage("Browse")}
+          <div
+            className={`nav-item browse-nav-item ${activePage === "Browse" ? "active" : ""}`}
           >
-            <span className="nav-icon">⌕</span>
-            <span className="nav-label">
-              <strong>Browse</strong>
-              <small>MangaDex • RU</small>
-            </span>
-            <span className="nav-arrow">›</span>
-          </button>
+            <button
+              className="browse-nav-main"
+              onClick={() => setActivePage("Browse")}
+            >
+              <span className="nav-icon">⌕</span>
+              <span className="nav-label">
+                <strong>Browse</strong>
+                <small>{activeSourceLabel}</small>
+              </span>
+            </button>
+
+            <button
+              className={`nav-arrow-button ${isSourcesPanelOpen ? "expanded" : ""}`}
+              onClick={() => setIsSourcesPanelOpen((value) => !value)}
+              aria-label="Открыть источники"
+            >
+              ›
+            </button>
+          </div>
 
           <button
             className={`nav-item ${activePage === "My collection" ? "active" : ""}`}
-            onClick={() => setActivePage("My collection")}
+            onClick={() => {
+              setActivePage("My collection");
+              setIsSourcesPanelOpen(false);
+            }}
           >
             <span className="nav-icon">♡</span>
             <span className="nav-label">
@@ -604,7 +966,10 @@ async function handleAddToFavorites(manga: Manga) {
 
           <button
             className={`nav-item ${activePage === "Statistics" ? "active" : ""}`}
-            onClick={() => setActivePage("Statistics")}
+            onClick={() => {
+              setActivePage("Statistics");
+              setIsSourcesPanelOpen(false);
+            }}
           >
             <span className="nav-icon">☷</span>
             <span className="nav-label">
@@ -618,8 +983,253 @@ async function handleAddToFavorites(manga: Manga) {
         </button>
       </aside>
 
+      {isSourcesPanelOpen && (
+        <>
+          <div
+            className="sources-backdrop"
+            onClick={() => setIsSourcesPanelOpen(false)}
+          />
+
+          <aside className="sources-panel">
+            <div className="sources-panel-header">
+              <h2>Источники</h2>
+              <button
+                className="sources-close-button"
+                onClick={() => setIsSourcesPanelOpen(false)}
+                aria-label="Закрыть источники"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="sources-list">
+              {extensions
+                .filter((extension) => extension.is_enabled)
+                .map((extension) => {
+                  const isExpanded = expandedExtensionId === extension.id;
+
+                  const sources = extension.sources.filter(
+                    (source) => source.is_enabled
+                  );
+
+                  return (
+                    <div
+                      className={`source-extension ${isExpanded ? "expanded" : ""}`}
+                      key={extension.id}
+                    >
+                      <button
+                        className="source-extension-header"
+                        onClick={() =>
+                          setExpandedExtensionId(
+                            isExpanded ? null : extension.id
+                          )
+                        }
+                      >
+                        <span className="source-extension-icon">
+                          {extension.name.charAt(0).toUpperCase()}
+                        </span>
+
+                        <span className="source-extension-name">
+                          {extension.name}
+                        </span>
+
+                        <span className="source-extension-arrow">
+                          {isExpanded ? "⌃" : "⌄"}
+                        </span>
+                      </button>
+
+                      {isExpanded && (
+                        <div className="source-languages">
+                          {sources.map((source) => (
+                            <button
+                              key={source.id}
+                              className={`source-language ${
+                                activeSourceId === source.id ? "selected" : ""
+                              }`}
+                              onClick={() => {
+                                setActiveSourceId(source.id);
+                                setSelectedGenres([]);
+                                setPage(1);
+                                setHasMore(true);
+                                setMangaList([]);
+                                setActivePage("Browse");
+                                setIsSourcesPanelOpen(false);
+                              }}
+                            >
+                              {source.language_code.toUpperCase()}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+          </aside>
+        </>
+      )}
+
+
       <main className="main">
-        {activePage === "Statistics" ? (
+        {selectedManga ? (
+          <section className="manga-details">
+            <button
+              className="back-button"
+              onClick={() => setSelectedManga(null)}
+              aria-label="Назад"
+            >
+              ←
+            </button>
+
+            {detailsLoading && (
+              <p className="empty-message">
+                Загружаем информацию о манге...
+              </p>
+            )}
+
+            {detailsError && (
+              <p className="empty-message">
+                Ошибка загрузки: {detailsError}
+              </p>
+            )}
+
+            {mangaDetails && (
+              <div className="manga-details-layout">
+                <aside className="manga-details-sidebar">
+                  <div className="manga-details-cover">
+                    {mangaDetails.cover_url ? (
+                      <img
+                        src={`http://127.0.0.1:8000/covers/?url=${encodeURIComponent(mangaDetails.cover_url)}`}
+                        alt={mangaDetails.title}
+                      />
+                    ) : (
+                      <div className="cover-placeholder">
+                        Обложка недоступна
+                      </div>
+                    )}
+
+                    <button
+                      className="details-favorite-button"
+                      onClick={() => handleAddToFavorites(mangaDetails)}
+                      title="Добавить в избранное"
+                    >
+                      ♥
+                    </button>
+                  </div>
+
+                  <button
+                    className="details-download-button"
+                    onClick={() =>
+                      void openDownloadModal(mangaDetails, selectedSourceId)
+                    }
+                    disabled={
+                      downloadStates[`catalogue-${selectedSourceId}-${mangaDetails.id}`] === "running"
+                    }
+                  >
+                    ↓
+                    {downloadStates[`catalogue-${selectedSourceId}-${mangaDetails.id}`] === "running"
+                      ? "Загрузка..."
+                      : "Загрузить на устройство"}
+                  </button>
+
+                  <div className="manga-metadata">
+                    <div className="metadata-item">
+                      <strong>Количество глав</strong>
+                      <span>{chapters.length}</span>
+                    </div>
+
+                    <div className="metadata-item">
+                      <strong>Статус</strong>
+                      <span>{mangaDetails.status || "Не указан"}</span>
+                    </div>
+
+                    <div className="metadata-item">
+                      <strong>Тип</strong>
+                      <span>Манга</span>
+                    </div>
+
+                    <div className="metadata-item">
+                      <strong>Автор</strong>
+                      <span>
+                        {mangaDetails.authors.length > 0
+                          ? mangaDetails.authors.join(", ")
+                          : "Не указан"}
+                      </span>
+                    </div>
+
+                    <div className="metadata-item">
+                      <strong>Год выпуска</strong>
+                      <span>{mangaDetails.year ?? "Не указан"}</span>
+                    </div>
+
+                    <div className="metadata-item">
+                      <strong>Страна оригинала</strong>
+                      <span>{mangaDetails.country ?? "Не указана"}</span>
+                    </div>
+                  </div>
+                </aside>
+
+                <div className="manga-details-content">
+                  <div className="manga-details-title">
+                    <h1>{mangaDetails.title}</h1>
+                  </div>
+
+                  <section className="manga-description-card">
+                    <p className="manga-description">
+                      {mangaDetails.description || "Описание отсутствует."}
+                    </p>
+
+                    {mangaDetails.genres.length > 0 && (
+                      <div className="manga-tags">
+                        {mangaDetails.genres.map((genre) => (
+                          <span className="manga-tag" key={genre}>
+                            {genre}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="manga-source-tags">
+                      <span>{selectedSource?.extensionName ?? "MangaDex"}</span>
+                      <span>{selectedSource?.language_code.toUpperCase() ?? "RU"}</span>
+                    </div>
+                  </section>
+
+                  <section className="chapters-section">
+                    <h2>Главы</h2>
+
+                    {chapters.length === 0 ? (
+                      <p className="empty-message">
+                        Главы не найдены.
+                      </p>
+                    ) : (
+                      <div className="chapters-list">
+                        {chapters.map((chapter) => (
+                          <div className="chapter-item" key={chapter.id}>
+                            <span className="chapter-name">
+                              {chapter.number
+                                ? `Глава ${chapter.number}`
+                                : "Глава"}
+                              {chapter.title ? ` — ${chapter.title}` : ""}
+                            </span>
+
+                            {chapter.upload_date && (
+                              <time>
+                                {new Date(
+                                  chapter.upload_date
+                                ).toLocaleDateString("ru-RU")}
+                              </time>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                </div>
+              </div>
+            )}
+          </section>
+        ) : activePage === "Statistics" ? (
           <section className="empty-page">
             <h2>Statistics</h2>
             <p>Здесь появится статистика библиотеки.</p>
@@ -685,13 +1295,52 @@ async function handleAddToFavorites(manga: Manga) {
                 </button>
               </div>
             </header>
-
             {showFilters && (
               <div className="filter-panel">
-                <strong>Фильтры</strong>
-                <span>
-                  Жанры, статус и год выпуска добавим следующим этапом.
-                </span>
+                <div className="filter-panel-header">
+                  <strong>Жанры</strong>
+
+                  <button
+                    className="filter-reset"
+                    onClick={resetGenres}
+                    disabled={selectedGenres.length === 0}
+                  >
+                    Сбросить
+                  </button>
+                </div>
+
+                <input
+                  className="genre-search"
+                  type="text"
+                  placeholder="Найти жанр..."
+                  value={genreSearch}
+                  onChange={(event) => setGenreSearch(event.target.value)}
+                />
+
+                {genresLoading ? (
+                  <span>Загружаем жанры...</span>
+                ) : (
+                  <div className="genre-list">
+                    {filteredGenres.map((genre) => (
+                      <label key={genre.id} className="genre-option">
+                        <input
+                          type="checkbox"
+                          checked={selectedGenres.includes(genre.id)}
+                          onChange={() => toggleGenre(genre.id)}
+                        />
+                        <span>{genre.name}</span>
+                      </label>
+                    ))}
+
+                    {filteredGenres.length === 0 && (
+                      <span>Жанры не найдены</span>
+                    )}
+                  </div>
+                )}
+
+                <div className="filter-panel-footer">
+                  Выбрано жанров: {selectedGenres.length}
+                </div>
               </div>
             )}
 
@@ -723,16 +1372,18 @@ async function handleAddToFavorites(manga: Manga) {
                             <div className="cover">
                               {manga.cover_url ? (
                                 <img
-                                  src={
-                                    manga.cover_url
-                                      ? `http://127.0.0.1:8000/covers/?url=${encodeURIComponent(manga.cover_url)}`
-                                      : undefined
-                                  }
+                                  src={`http://127.0.0.1:8000/covers/?url=${encodeURIComponent(manga.cover_url)}`}
                                   alt={manga.title}
                                   loading="lazy"
+                                  onClick={() => openManga(manga)}
+                                  style={{ cursor: "pointer" }}
                                 />
                               ) : (
-                                <div className="cover-placeholder">
+                                <div
+                                  className="cover-placeholder"
+                                  onClick={() => openManga(manga)}
+                                  style={{ cursor: "pointer" }}
+                                >
                                   Обложка недоступна
                                 </div>
                               )}
@@ -764,7 +1415,9 @@ async function handleAddToFavorites(manga: Manga) {
                                   disabled={
                                     downloadStates[`catalogue-${manga.id}`] === "running"
                                   }
-                                  onClick={() => void handleCatalogueDownload(manga)}
+                                  onClick={() =>
+                                    void openDownloadModal(manga, activeSourceId)
+                                  }
                                 >
                                   {downloadStates[`catalogue-${manga.id}`] === "running"
                                     ? "…"
@@ -775,7 +1428,11 @@ async function handleAddToFavorites(manga: Manga) {
                             </div>
 
                             <div className="card-info">
-                              <strong title={manga.title}>
+                              <strong
+                                title={manga.title}
+                                onClick={() => openManga(manga)}
+                                style={{ cursor: "pointer" }}
+                              >
                                 {manga.title}
                               </strong>
                               <span>Манга</span>
@@ -824,18 +1481,20 @@ async function handleAddToFavorites(manga: Manga) {
                           <div className="cover">
                             {manga.cover_url ? (
                               <img
-                                src={
-                                  manga.cover_url
-                                    ? `http://127.0.0.1:8000/covers/?url=${encodeURIComponent(manga.cover_url)}`
-                                    : undefined
-                                }
+                                src={`http://127.0.0.1:8000/covers/?url=${encodeURIComponent(manga.cover_url)}`}
                                 alt={manga.title}
                                 loading="lazy"
+                                onClick={() => openManga(manga)}
+                                style={{ cursor: "pointer" }}
                               />
                             ) : (
-                              <div className="cover-placeholder">
-                                Обложка недоступна
-                              </div>
+                                <div
+                                  className="cover-placeholder"
+                                  onClick={() => openManga(manga)}
+                                  style={{ cursor: "pointer" }}
+                                >
+                                  Обложка недоступна
+                                </div>
                             )}
 
 
@@ -861,9 +1520,7 @@ async function handleAddToFavorites(manga: Manga) {
                                   disabled={
                                     downloadStates[`library-${manga.id}`] === "running"
                                   }
-                                  onClick={() =>
-                                    void handleDownload(manga.id, `library-${manga.id}`)
-                                  }
+                                  onClick={() => void handleLibraryDownload(manga)}
                                 >
                                   {downloadStates[`library-${manga.id}`] === "running"
                                     ? "…"
@@ -875,7 +1532,11 @@ async function handleAddToFavorites(manga: Manga) {
                           </div>
 
                           <div className="card-info">
-                            <strong title={manga.title}>
+                            <strong
+                              title={manga.title}
+                              onClick={() => openManga(manga)}
+                              style={{ cursor: "pointer" }}
+                            >
                               {manga.title}
                             </strong>
                             <span>
@@ -901,9 +1562,256 @@ async function handleAddToFavorites(manga: Manga) {
                 </>
               )}
             </section>
+
           </>
         )}
       </main>
+            {downloadModalOpen && (
+        <div
+          className="download-modal-backdrop"
+          onClick={closeDownloadModal}
+        >
+          <div
+            className="download-modal"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="download-modal-header">
+              <h2>Загрузка манги</h2>
+
+              <button
+                className="download-modal-close"
+                onClick={closeDownloadModal}
+                disabled={downloadSubmitting}
+              >
+                ×
+              </button>
+            </div>
+
+            {downloadModalManga && (
+              <div className="download-modal-manga">
+                <strong>{downloadModalManga.title}</strong>
+                <span>
+                  {downloadModalChapters.length} глав доступно
+                </span>
+              </div>
+            )}
+
+            {downloadModalLoading ? (
+              <div className="download-modal-loading">
+                Загружаем список глав...
+              </div>
+            ) : (
+              <>
+                <div className="download-chapters-header">
+                  <strong>
+                    Главы ({selectedDownloadChapterIds.length}/
+                    {downloadModalChapters.length})
+                  </strong>
+
+                  <button
+                    onClick={() =>
+                      setSelectedDownloadChapterIds(
+                        selectedDownloadChapterIds.length ===
+                          downloadModalChapters.length
+                          ? []
+                          : downloadModalChapters.map(
+                              (chapter) => chapter.id
+                            )
+                      )
+                    }
+                  >
+                    {selectedDownloadChapterIds.length ===
+                    downloadModalChapters.length
+                      ? "Снять выделение"
+                      : "Выбрать все"}
+                  </button>
+                </div>
+
+                <div className="download-chapters-list">
+                  {downloadModalChapters.map((chapter, index) => (
+                    <label
+                      className="download-chapter-item"
+                      key={chapter.id}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedDownloadChapterIds.includes(
+                          chapter.id
+                        )}
+                        onChange={() =>
+                          toggleDownloadChapter(chapter.id)
+                        }
+                      />
+
+                      <span>
+                        {chapter.number
+                          ? `Глава ${chapter.number}`
+                          : `Глава ${index + 1}`}
+                        {chapter.title
+                          ? ` — ${chapter.title}`
+                          : ""}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+
+                <div className="download-format-section">
+                  <strong>Формат файла</strong>
+
+                  <div className="download-format-options">
+                    <button
+                      className={
+                        downloadFormat === "pdf" ? "selected" : ""
+                      }
+                      onClick={() => setDownloadFormat("pdf")}
+                    >
+                      PDF
+                    </button>
+
+                    <button
+                      className={
+                        downloadFormat === "epub" ? "selected" : ""
+                      }
+                      onClick={() => setDownloadFormat("epub")}
+                    >
+                      EPUB
+                    </button>
+                  </div>
+                </div>
+
+                <div className="download-folder-section">
+                  <strong>Папка сохранения</strong>
+
+                  <div className="download-folder-path">
+                    <span title={downloadOutputDir}>
+                      {downloadOutputDir || "Загрузка пути..."}
+                    </span>
+
+                    <button
+                      onClick={() => void changeDownloadFolder()}
+                    >
+                      Изменить
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {downloadSubmitting && downloadProgress && (() => {
+              const currentChapterProgress =
+                downloadProgress.current_chapter_total_pages > 0
+                  ? downloadProgress.current_chapter_downloaded_pages /
+                    downloadProgress.current_chapter_total_pages
+                  : 0;
+
+              const progress = downloadProgress.total_chapters > 0
+                ? Math.min(
+                    100,
+                    Math.round(
+                      (
+                        downloadProgress.processed_chapters +
+                        currentChapterProgress
+                      ) /
+                      downloadProgress.total_chapters *
+                      100
+                    )
+                  )
+                : 0;
+
+              const stageTexts: Record<string, string> = {
+                preparing: "Подготовка загрузки...",
+                loading_pages: "Получение списка страниц...",
+                downloading: "Загрузка страниц...",
+                creating_file: "Формирование файла...",
+                completed: "Загрузка завершена",
+                failed: "Ошибка загрузки",
+              };
+
+              const stageText =
+                stageTexts[downloadProgress.stage] ?? "Загрузка...";
+
+              return (
+                <div className="download-progress">
+                  <div className="download-progress-top">
+                    <strong>{stageText}</strong>
+                    <strong>{progress}%</strong>
+                  </div>
+
+                  <div className="download-progress-track">
+                    <div
+                      className="download-progress-fill"
+                      style={{ width: `${progress}%` }}
+                    />
+                  </div>
+
+                  <div className="download-progress-details">
+                    {downloadProgress.current_chapter ? (
+                      <span>
+                        {downloadProgress.current_chapter}
+                      </span>
+                    ) : (
+                      <span>
+                        {downloadProgress.stage === "creating_file"
+                          ? "Собираем готовый файл"
+                          : "Подготовка"}
+                      </span>
+                    )}
+
+                    <span>
+                      Главы: {downloadProgress.processed_chapters}/
+                      {downloadProgress.total_chapters}
+                    </span>
+                  </div>
+
+                  {downloadProgress.current_chapter_total_pages > 0 && (
+                    <div className="download-progress-pages">
+                      Страницы текущей главы:{" "}
+                      {downloadProgress.current_chapter_downloaded_pages}/
+                      {downloadProgress.current_chapter_total_pages}
+                    </div>
+                  )}
+
+                  <div className="download-progress-pages">
+                    Всего загружено страниц: {downloadProgress.downloaded_pages}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {downloadModalError && (
+              <div className="download-modal-error">
+                {downloadModalError}
+              </div>
+            )}
+
+            <div className="download-modal-footer">
+              <button
+                className="download-cancel-button"
+                onClick={closeDownloadModal}
+                disabled={downloadSubmitting}
+              >
+                Отмена
+              </button>
+
+              <button
+                className="download-submit-button"
+                onClick={() => void submitDownload()}
+                disabled={
+                  downloadModalLoading ||
+                  downloadSubmitting ||
+                  selectedDownloadChapterIds.length === 0 ||
+                  !downloadOutputDir ||
+                  !downloadModalLibraryId
+                }
+              >
+                {downloadSubmitting
+                  ? "Загрузка..."
+                  : `Загрузить (${selectedDownloadChapterIds.length})`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

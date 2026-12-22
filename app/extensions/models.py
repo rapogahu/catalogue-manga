@@ -15,6 +15,8 @@ class Manga(BaseModel):
     description: str | None = None
     cover_url: str | None = None
     status: str | None = None
+    year: int | None = None
+    country: str | None = None
     authors: list[str] = Field(default_factory=list)
     genres: list[str] = Field(default_factory=list)
 

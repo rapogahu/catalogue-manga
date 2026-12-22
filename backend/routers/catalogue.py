@@ -1,5 +1,4 @@
-
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.database import get_available_sources
 
@@ -53,6 +52,7 @@ async def get_popular(
     request: Request,
     source_id: int,
     page: int = 1,
+    genres: list[str] = Query(default=[])
 ):
     extension, source_key = get_source_extension(
         request,
@@ -62,6 +62,7 @@ async def get_popular(
     return await extension.get_popular(
         source_id=source_key,
         page=page,
+        filters={"genres": genres}
     )
 
 
@@ -70,6 +71,7 @@ async def get_latest(
     request: Request,
     source_id: int,
     page: int = 1,
+    genres: list[str] = Query(default=[])
 ):
     extension, source_key = get_source_extension(
         request,
@@ -79,6 +81,7 @@ async def get_latest(
     return await extension.get_latest(
         source_id=source_key,
         page=page,
+        filters={"genres": genres}
     )
 
 
@@ -88,6 +91,7 @@ async def search_manga(
     source_id: int,
     q: str,
     page: int = 1,
+    genres: list[str] = Query(default=[])
 ):
     extension, source_key = get_source_extension(
         request,
@@ -98,7 +102,21 @@ async def search_manga(
         source_id=source_key,
         query=q,
         page=page,
+        filters={"genres": genres}
     )
+
+
+@router.get("/genres")
+async def get_genres(
+    request: Request,
+    source_id: int,
+):
+    extension, source_key = get_source_extension(
+        request,
+        source_id,
+    )
+
+    return await extension.get_genres(source_key)
 
 
 @router.get("/manga/{manga_id}")

@@ -16,6 +16,33 @@ CONTENT_RATINGS = [
 ]
 
 
+LANGUAGE_COUNTRIES = {
+    "ja": "Япония",
+    "ko": "Южная Корея",
+    "zh": "Китай",
+    "zh-cn": "Китай",
+    "zh-hk": "Гонконг",
+    "zh-mo": "Макао",
+    "zh-tw": "Тайвань",
+    "en": "Не определена",
+    "ru": "Россия",
+    "uk": "Украина",
+    "fr": "Франция",
+    "de": "Германия",
+    "es": "Испания",
+    "it": "Италия",
+    "pt-br": "Бразилия",
+    "pt-pt": "Португалия",
+    "th": "Таиланд",
+    "vi": "Вьетнам",
+    "id": "Индонезия",
+    "ms": "Малайзия",
+    "ar": "Не определена",
+    "pl": "Польша",
+    "tr": "Турция",
+}
+
+
 class MangaDexExtension(BaseExtension):
     def __init__(self):
         self.headers = {
@@ -23,21 +50,35 @@ class MangaDexExtension(BaseExtension):
             "Accept": "application/json",
         }
 
+
     def get_sources(self) -> list[SourceInfo]:
+        languages = [
+            ("ru", "Русский"),
+            ("en", "English"),
+            ("ja", "日本語"),
+            ("ko", "한국어"),
+            ("zh", "中文"),
+            ("zh-hk", "繁體中文 HK"),
+            ("zh-tw", "繁體中文 TW"),
+            ("es", "Español"),
+            ("fr", "Français"),
+            ("de", "Deutsch"),
+            ("pt-br", "Português BR"),
+            ("it", "Italiano"),
+            ("uk", "Українська"),
+            ("pl", "Polski"),
+        ]
+
         return [
             SourceInfo(
-                id="mangadex_en",
-                name="MangaDex (English)",
-                lang="en",
+                id=f"mangadex_{language.replace('-', '_')}",
+                name=f"MangaDex ({display_name})",
+                lang=language,
                 base_url="https://mangadex.org",
-            ),
-            SourceInfo(
-                id="mangadex_ru",
-                name="MangaDex (Русский)",
-                lang="ru",
-                base_url="https://mangadex.org",
-            ),
+            )
+            for language, display_name in languages
         ]
+
 
     def _get_language(self, source_id: str) -> str:
         sources = {
@@ -55,15 +96,13 @@ class MangaDexExtension(BaseExtension):
             headers=self.headers,
             timeout=30.0,
         ) as client:
-
             response = await client.get(
                 f"{API_BASE_URL}{endpoint}",
                 params=params,
             )
-
             response.raise_for_status()
-
             return response.json()
+
 
     def _manga_to_model(
         self,
@@ -133,6 +172,15 @@ class MangaDexExtension(BaseExtension):
                 if tag_name:
                     genres.append(tag_name)
 
+        original_language = attributes.get("originalLanguage")
+
+        country = LANGUAGE_COUNTRIES.get(
+            original_language,
+            "Не указана",
+        )
+
+        year = attributes.get("year")
+
         return Manga(
             id=item["id"],
             title=title,
@@ -141,6 +189,8 @@ class MangaDexExtension(BaseExtension):
             status=attributes.get("status"),
             authors=authors,
             genres=genres,
+            year=year,
+            country=country
         )
 
     async def _get_manga_list(
@@ -184,6 +234,19 @@ class MangaDexExtension(BaseExtension):
                     for value in values:
                         params.append((f"{key}[]", value))
 
+            genres = filters.get("genres", [])
+
+            for genre_id in genres:
+                params.append(("includedTags[]", genre_id))
+                values = filters.get(key)
+
+                if isinstance(values, str):
+                    values = [values]
+
+                if isinstance(values, list):
+                    for value in values:
+                        params.append((f"{key}[]", value))
+
         data = await self._request("/manga", params=params)
 
         return [
@@ -191,10 +254,40 @@ class MangaDexExtension(BaseExtension):
             for item in data.get("data", [])
         ]
 
+
+    async def get_genres(self, source_id: str) -> list[dict]:
+        language = self._get_language(source_id)
+        data = await self._request("/manga/tag")
+
+        genres = []
+
+        for tag in data.get("data", []):
+            attributes = tag.get("attributes", {})
+
+            if attributes.get("group") != "genre":
+                continue
+
+            names = attributes.get("name", {})
+            name = (
+                names.get(language)
+                or names.get("en")
+                or next(iter(names.values()), None)
+            )
+
+            if name:
+                genres.append({
+                    "id": tag["id"],
+                    "name": name,
+                })
+
+        return sorted(genres, key=lambda item: item["name"].lower())
+
+
     async def get_popular(
         self,
         source_id: str,
         page: int = 1,
+        filters: dict | None = None,
     ) -> list[Manga]:
 
         return await self._get_manga_list(
@@ -203,12 +296,14 @@ class MangaDexExtension(BaseExtension):
             order={
                 "followedCount": "desc",
             },
+            filters=filters
         )
 
     async def get_latest(
         self,
         source_id: str,
         page: int = 1,
+        filters: dict | None = None,
     ) -> list[Manga]:
 
         return await self._get_manga_list(
@@ -217,7 +312,9 @@ class MangaDexExtension(BaseExtension):
             order={
                 "latestUploadedChapter": "desc",
             },
+            filters=filters
         )
+
 
     async def search(
         self,

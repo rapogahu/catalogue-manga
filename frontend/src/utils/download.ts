@@ -17,18 +17,24 @@ export async function selectDownloadFolder(): Promise<string | null> {
     return selected;
 }
 
+export type DownloadFormat = "pdf" | "epub";
+
 export async function startMangaDownload(
     mangaId: number,
+    chapterIds: string[],
     outputDir: string,
-) {
+    format: DownloadFormat,
+    ) {
     const response = await fetch(`${API_URL}/downloads`, {
         method: "POST",
         headers: {
-            "Content-Type": "application/json",
+        "Content-Type": "application/json",
         },
         body: JSON.stringify({
-            manga_id: mangaId,
-            output_dir: outputDir,
+        manga_id: mangaId,
+        chapter_ids: chapterIds,
+        output_dir: outputDir,
+        format,
         }),
     });
 
